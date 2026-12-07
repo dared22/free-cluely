@@ -15,7 +15,7 @@ export class ShortcutsHelper {
       this.appState.centerAndShowWindow()
     })
 
-    globalShortcut.register("CommandOrControl+H", async () => {
+    const handleTakeScreenshot = async () => {
       const mainWindow = this.appState.getMainWindow()
       if (mainWindow) {
         console.log("Taking screenshot...")
@@ -26,11 +26,21 @@ export class ShortcutsHelper {
             path: screenshotPath,
             preview
           })
-        } catch (error) {
+        } catch (error: any) {
           console.error("Error capturing screenshot:", error)
+          mainWindow.webContents.send(
+            this.appState.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR,
+            error?.message || "Failed to capture screenshot. Check macOS Screen Recording permissions."
+          )
         }
       }
-    })
+    }
+
+    globalShortcut.register("CommandOrControl+H", handleTakeScreenshot)
+    if (!globalShortcut.isRegistered("CommandOrControl+H")) {
+      console.warn("[ShortcutsHelper] Failed to register CommandOrControl+H (may be reserved by OS)")
+    }
+    globalShortcut.register("CommandOrControl+Shift+H", handleTakeScreenshot)
 
     globalShortcut.register("CommandOrControl+Enter", async () => {
       await this.appState.processingHelper.processScreenshots()

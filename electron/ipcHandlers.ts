@@ -145,7 +145,9 @@ export function initializeIpcHandlers(appState: AppState): void {
       return {
         provider: llmHelper.getCurrentProvider(),
         model: llmHelper.getCurrentModel(),
-        isOllama: llmHelper.isUsingOllama()
+        isOllama: llmHelper.isUsingOllama(),
+        isOpenRouter: llmHelper.isUsingOpenRouter(),
+        hasOpenRouterKey: llmHelper.hasOpenRouterApiKey()
       };
     } catch (error: any) {
       console.error("Error getting current LLM config:", error);
@@ -160,6 +162,16 @@ export function initializeIpcHandlers(appState: AppState): void {
       return models;
     } catch (error: any) {
       console.error("Error getting Ollama models:", error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle("get-openrouter-models", async () => {
+    try {
+      const llmHelper = appState.processingHelper.getLLMHelper();
+      return llmHelper.getOpenRouterModels();
+    } catch (error: any) {
+      console.error("Error getting OpenRouter models:", error);
       throw error;
     }
   });
@@ -182,6 +194,17 @@ export function initializeIpcHandlers(appState: AppState): void {
       return { success: true };
     } catch (error: any) {
       console.error("Error switching to Gemini:", error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("switch-to-openrouter", async (_, apiKey?: string, model?: string) => {
+    try {
+      const llmHelper = appState.processingHelper.getLLMHelper();
+      await llmHelper.switchToOpenRouter(apiKey, model);
+      return { success: true };
+    } catch (error: any) {
+      console.error("Error switching to OpenRouter:", error);
       return { success: false, error: error.message };
     }
   });

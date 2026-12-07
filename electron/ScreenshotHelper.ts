@@ -2,9 +2,13 @@
 
 import path from "node:path"
 import fs from "node:fs"
-import { app } from "electron"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
+import { app, screen } from "electron"
 import { v4 as uuidv4 } from "uuid"
 import screenshot from "screenshot-desktop"
+
+const execFileAsync = promisify(execFile)
 
 export class ScreenshotHelper {
   private screenshotQueue: string[] = []
@@ -74,6 +78,45 @@ export class ScreenshotHelper {
     this.extraScreenshotQueue = []
   }
 
+  private async captureActiveDisplay(screenshotPath: string): Promise<void> {
+    const cursorPoint = screen.getCursorScreenPoint()
+    const activeDisplay = screen.getDisplayNearestPoint(cursorPoint)
+    const { x, y, width, height } = activeDisplay.bounds
+
+    console.log(
+      `[ScreenshotHelper] Capturing active display ${activeDisplay.id} (${width}x${height} at ${x},${y})`
+    )
+
+    if (process.platform === "darwin") {
+      const rect = `${Math.round(x)},${Math.round(y)},${Math.round(width)},${Math.round(height)}`
+      await execFileAsync("screencapture", ["-x", "-t", "png", `-R${rect}`, screenshotPath])
+      return
+    }
+
+    try {
+      const allDisplays = screen.getAllDisplays()
+      const displayIndex = allDisplays.findIndex((d) => d.id === activeDisplay.id)
+      const desktopDisplays = await screenshot.listDisplays()
+      const matched =
+        desktopDisplays.find(
+          (d: any) =>
+            typeof d.left === "number" &&
+            typeof d.top === "number" &&
+            Math.abs(d.left - x) <= 5 &&
+            Math.abs(d.top - y) <= 5
+        ) || (displayIndex >= 0 ? desktopDisplays[displayIndex] : undefined)
+
+      if (matched && matched.id !== undefined) {
+        await screenshot({ filename: screenshotPath, format: "png", screen: matched.id })
+        return
+      }
+    } catch (err) {
+      console.warn("[ScreenshotHelper] Failed to match display for screenshot-desktop, falling back to default:", err)
+    }
+
+    await screenshot({ filename: screenshotPath, format: "png" })
+  }
+
   public async takeScreenshot(
     hideMainWindow: () => void,
     showMainWindow: () => void
@@ -88,7 +131,7 @@ export class ScreenshotHelper {
 
       if (this.view === "queue") {
         screenshotPath = path.join(this.screenshotDir, `${uuidv4()}.png`)
-        await screenshot({ filename: screenshotPath })
+        await this.captureActiveDisplay(screenshotPath)
 
         this.screenshotQueue.push(screenshotPath)
         if (this.screenshotQueue.length > this.MAX_SCREENSHOTS) {
@@ -103,7 +146,7 @@ export class ScreenshotHelper {
         }
       } else {
         screenshotPath = path.join(this.extraScreenshotDir, `${uuidv4()}.png`)
-        await screenshot({ filename: screenshotPath })
+        await this.captureActiveDisplay(screenshotPath)
 
         this.extraScreenshotQueue.push(screenshotPath)
         if (this.extraScreenshotQueue.length > this.MAX_SCREENSHOTS) {
@@ -119,9 +162,15 @@ export class ScreenshotHelper {
       }
 
       return screenshotPath
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error taking screenshot:", error)
-      throw new Error(`Failed to take screenshot: ${error.message}`)
+      const msg = String(error?.stderr || error?.message || error)
+      if (/could not create image from display/i.test(msg)) {
+        throw new Error(
+          "macOS blocked screen capture. Enable Screen & System Audio Recording for your Terminal/IDE (or app) in System Settings → Privacy & Security, then quit and reopen it."
+        )
+      }
+      throw new Error(`Failed to take screenshot: ${msg}`)
     } finally {
       // Ensure window is always shown again
       showMainWindow()

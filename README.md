@@ -12,6 +12,7 @@ If you’re looking for a hosted desktop recording API, consider checking out [R
 - Make sure you have Node.js installed on your computer
 - Git installed on your computer  
 - **Either** a Gemini API key (get it from [Google AI Studio](https://makersuite.google.com/app/apikey))
+- **Or** an OpenRouter API key (get it from [OpenRouter](https://openrouter.ai/keys)) for DeepSeek V4.1 Flash, Qwen 4 Max, and more
 - **Or** Ollama installed locally for private LLM usage (recommended for privacy)
 
 ### Installation Steps
@@ -38,6 +39,14 @@ npm install
    **For Gemini (Cloud AI):**
    ```env
    GEMINI_API_KEY=your_api_key_here
+   ```
+
+   **For OpenRouter (DeepSeek V4.1 Flash, Qwen 4 Max, etc.):**
+   ```env
+   USE_OPENROUTER=true
+   OPENROUTER_API_KEY=your_openrouter_api_key_here
+   # Choose deepseek/deepseek-v4.1-flash (default), qwen/qwen4-max, or any OpenRouter model ID
+   OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
    ```
    
    **For Ollama (Local/Private AI):**
@@ -92,6 +101,16 @@ The built app will be in the `release` folder.
 - Requires API key and internet
 - Data sent to Google servers
 - Usage costs apply
+
+### OpenRouter
+**Pros:**
+- Access multiple frontier models with a single API key, including **DeepSeek V4.1 Flash** (`deepseek/deepseek-v4.1-flash`) and **Qwen 4 Max** (`qwen/qwen4-max`)
+- Supports both chat and screenshot/image vision analysis
+- Switch models at runtime from the **Models** settings panel (including custom OpenRouter model IDs)
+
+**Setup:**
+1. Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys)
+2. Set `OPENROUTER_API_KEY` (and optionally `USE_OPENROUTER=true` and `OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash` or `qwen/qwen4-max`) in `.env`, or enter it directly in the **Models** menu in the app
 
 ### ⚠️ Important Notes
 
@@ -230,7 +249,10 @@ If you see other errors:
 ## Technical Details
 
 ### **AI Models Supported**
-- **Gemini 2.0 Flash** - Latest Google AI with vision capabilities
+- **Gemini 2.0 Flash** - Google AI with vision and audio capabilities
+- **DeepSeek V4.1 Flash** (`deepseek/deepseek-v4.1-flash`) - Fast multimodal reasoning & vision via OpenRouter
+- **Qwen 4 Max** (`qwen/qwen4-max`) - Flagship multimodal model via OpenRouter
+- **Custom OpenRouter Models** - Any OpenRouter-compatible model ID
 - **Llama 3.2** - Meta's advanced local model via Ollama
 - **CodeLlama** - Specialized coding assistance
 - **Mistral** - Lightweight, fast responses

@@ -1,3 +1,18 @@
+export type LLMProvider = "ollama" | "gemini" | "openrouter"
+
+export interface OpenRouterModelOption {
+  id: string
+  name: string
+}
+
+export interface LlmConfig {
+  provider: LLMProvider
+  model: string
+  isOllama: boolean
+  isOpenRouter: boolean
+  hasOpenRouterKey: boolean
+}
+
 export interface ElectronAPI {
   updateContentDimensions: (dimensions: {
     width: number
@@ -25,6 +40,16 @@ export interface ElectronAPI {
   analyzeAudioFromBase64: (data: string, mimeType: string) => Promise<{ text: string; timestamp: number }>
   analyzeAudioFile: (path: string) => Promise<{ text: string; timestamp: number }>
   quitApp: () => Promise<void>
+
+  // LLM Model Management
+  getCurrentLlmConfig: () => Promise<LlmConfig>
+  getAvailableOllamaModels: () => Promise<string[]>
+  getOpenRouterModels: () => Promise<OpenRouterModelOption[]>
+  switchToOllama: (model?: string, url?: string) => Promise<{ success: boolean; error?: string }>
+  switchToGemini: (apiKey?: string) => Promise<{ success: boolean; error?: string }>
+  switchToOpenRouter: (apiKey?: string, model?: string) => Promise<{ success: boolean; error?: string }>
+  testLlmConnection: () => Promise<{ success: boolean; error?: string }>
+
   invoke: (channel: string, ...args: any[]) => Promise<any>
 }
 

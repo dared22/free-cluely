@@ -1,26 +1,43 @@
 import React, { useState, useEffect } from 'react';
+import type { LLMProvider, LlmConfig, OpenRouterModelOption } from '../../types/electron';
 
-interface ModelConfig {
-  provider: "ollama" | "gemini";
-  model: string;
-  isOllama: boolean;
-}
+const DEFAULT_OPENROUTER_MODELS: OpenRouterModelOption[] = [
+  { id: 'deepseek/deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash' },
+  { id: 'qwen/qwen4-max', name: 'Qwen 4 Max' },
+];
+
+const CUSTOM_MODEL_VALUE = '__custom__';
 
 interface ModelSelectorProps {
-  onModelChange?: (provider: "ollama" | "gemini", model: string) => void;
+  onModelChange?: (provider: LLMProvider, model: string) => void;
   onChatOpen?: () => void;
 }
 
+const getProviderIcon = (provider: LLMProvider) => {
+  switch (provider) {
+    case 'ollama':
+      return '🏠';
+    case 'openrouter':
+      return '🌐';
+    default:
+      return '☁️';
+  }
+};
+
 const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen }) => {
-  const [currentConfig, setCurrentConfig] = useState<ModelConfig | null>(null);
+  const [currentConfig, setCurrentConfig] = useState<LlmConfig | null>(null);
   const [availableOllamaModels, setAvailableOllamaModels] = useState<string[]>([]);
+  const [openRouterModels, setOpenRouterModels] = useState<OpenRouterModelOption[]>(DEFAULT_OPENROUTER_MODELS);
   const [isLoading, setIsLoading] = useState(true);
   const [connectionStatus, setConnectionStatus] = useState<'testing' | 'success' | 'error' | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [selectedProvider, setSelectedProvider] = useState<"ollama" | "gemini">("gemini");
-  const [selectedOllamaModel, setSelectedOllamaModel] = useState<string>("");
-  const [ollamaUrl, setOllamaUrl] = useState<string>("http://localhost:11434");
+  const [openRouterApiKey, setOpenRouterApiKey] = useState('');
+  const [selectedProvider, setSelectedProvider] = useState<LLMProvider>('gemini');
+  const [selectedOllamaModel, setSelectedOllamaModel] = useState<string>('');
+  const [ollamaUrl, setOllamaUrl] = useState<string>('http://localhost:11434');
+  const [selectedOpenRouterModel, setSelectedOpenRouterModel] = useState<string>(DEFAULT_OPENROUTER_MODELS[0].id);
+  const [customOpenRouterModel, setCustomOpenRouterModel] = useState<string>('');
 
   useEffect(() => {
     loadCurrentConfig();
@@ -29,13 +46,26 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
   const loadCurrentConfig = async () => {
     try {
       setIsLoading(true);
-      const config = await window.electronAPI.getCurrentLlmConfig();
+      const [config, orModels] = await Promise.all([
+        window.electronAPI.getCurrentLlmConfig(),
+        window.electronAPI.getOpenRouterModels().catch(() => DEFAULT_OPENROUTER_MODELS),
+      ]);
+      const modelsList = orModels.length > 0 ? orModels : DEFAULT_OPENROUTER_MODELS;
+      setOpenRouterModels(modelsList);
       setCurrentConfig(config);
       setSelectedProvider(config.provider);
-      
+
       if (config.isOllama) {
         setSelectedOllamaModel(config.model);
         await loadOllamaModels();
+      } else if (config.isOpenRouter) {
+        const isPreset = modelsList.some((m) => m.id === config.model);
+        if (isPreset) {
+          setSelectedOpenRouterModel(config.model);
+        } else {
+          setSelectedOpenRouterModel(CUSTOM_MODEL_VALUE);
+          setCustomOpenRouterModel(config.model);
+        }
       }
     } catch (error) {
       console.error('Error loading current config:', error);
@@ -48,7 +78,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
     try {
       const models = await window.electronAPI.getAvailableOllamaModels();
       setAvailableOllamaModels(models);
-      
+
       // Auto-select first model if none selected
       if (models.length > 0 && !selectedOllamaModel) {
         setSelectedOllamaModel(models[0]);
@@ -56,6 +86,13 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
     } catch (error) {
       console.error('Error loading Ollama models:', error);
       setAvailableOllamaModels([]);
+    }
+  };
+
+  const handleSelectProvider = (provider: LLMProvider) => {
+    setSelectedProvider(provider);
+    if (provider === 'ollama' && availableOllamaModels.length === 0) {
+      loadOllamaModels();
     }
   };
 
@@ -73,13 +110,34 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
     }
   };
 
+  const getEffectiveOpenRouterModel = () => {
+    return selectedOpenRouterModel === CUSTOM_MODEL_VALUE
+      ? customOpenRouterModel.trim()
+      : selectedOpenRouterModel;
+  };
+
   const handleProviderSwitch = async () => {
     try {
       setConnectionStatus('testing');
+      setErrorMessage('');
       let result;
-      
+      let activeModel = 'gemini-2.0-flash';
+
       if (selectedProvider === 'ollama') {
         result = await window.electronAPI.switchToOllama(selectedOllamaModel, ollamaUrl);
+        activeModel = selectedOllamaModel;
+      } else if (selectedProvider === 'openrouter') {
+        const targetModel = getEffectiveOpenRouterModel();
+        if (!targetModel) {
+          setConnectionStatus('error');
+          setErrorMessage('Please enter an OpenRouter model ID');
+          return;
+        }
+        result = await window.electronAPI.switchToOpenRouter(
+          openRouterApiKey || undefined,
+          targetModel
+        );
+        activeModel = targetModel;
       } else {
         result = await window.electronAPI.switchToGemini(geminiApiKey || undefined);
       }
@@ -87,7 +145,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
       if (result.success) {
         await loadCurrentConfig();
         setConnectionStatus('success');
-        onModelChange?.(selectedProvider, selectedProvider === 'ollama' ? selectedOllamaModel : 'gemini-2.0-flash');
+        onModelChange?.(selectedProvider, activeModel);
         // Auto-open chat window after successful model change
         setTimeout(() => {
           onChatOpen?.();
@@ -140,7 +198,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
       {/* Current Status */}
       {currentConfig && (
         <div className="text-xs text-gray-600 bg-white/40 p-2 rounded">
-          Current: {currentConfig.provider === 'ollama' ? '🏠' : '☁️'} {currentConfig.model}
+          Current: {getProviderIcon(currentConfig.provider)} {currentConfig.model}
         </div>
       )}
 
@@ -149,24 +207,34 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
         <label className="text-xs font-medium text-gray-700">Provider</label>
         <div className="flex gap-2">
           <button
-            onClick={() => setSelectedProvider('gemini')}
+            onClick={() => handleSelectProvider('gemini')}
             className={`flex-1 px-3 py-2 rounded text-xs transition-all ${
               selectedProvider === 'gemini'
                 ? 'bg-blue-500 text-white shadow-md'
                 : 'bg-white/40 text-gray-700 hover:bg-white/60'
             }`}
           >
-            ☁️ Gemini (Cloud)
+            ☁️ Gemini
           </button>
           <button
-            onClick={() => setSelectedProvider('ollama')}
+            onClick={() => handleSelectProvider('openrouter')}
+            className={`flex-1 px-3 py-2 rounded text-xs transition-all ${
+              selectedProvider === 'openrouter'
+                ? 'bg-purple-500 text-white shadow-md'
+                : 'bg-white/40 text-gray-700 hover:bg-white/60'
+            }`}
+          >
+            🌐 OpenRouter
+          </button>
+          <button
+            onClick={() => handleSelectProvider('ollama')}
             className={`flex-1 px-3 py-2 rounded text-xs transition-all ${
               selectedProvider === 'ollama'
                 ? 'bg-green-500 text-white shadow-md'
                 : 'bg-white/40 text-gray-700 hover:bg-white/60'
             }`}
           >
-            🏠 Ollama (Local)
+            🏠 Ollama
           </button>
         </div>
       </div>
@@ -183,6 +251,54 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
             className="w-full px-3 py-2 text-xs bg-white/40 border border-white/60 rounded focus:outline-none focus:ring-2 focus:ring-blue-400/60"
           />
         </div>
+      ) : selectedProvider === 'openrouter' ? (
+        <div className="space-y-2">
+          <div>
+            <label className="text-xs font-medium text-gray-700">
+              OpenRouter API Key {currentConfig?.hasOpenRouterKey ? '(optional if already set)' : ''}
+            </label>
+            <input
+              type="password"
+              placeholder={
+                currentConfig?.hasOpenRouterKey
+                  ? 'API key configured (enter to update)...'
+                  : 'Enter OpenRouter API key (sk-or-...)...'
+              }
+              value={openRouterApiKey}
+              onChange={(e) => setOpenRouterApiKey(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-white/40 border border-white/60 rounded focus:outline-none focus:ring-2 focus:ring-purple-400/60"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-gray-700">Model</label>
+            <select
+              value={selectedOpenRouterModel}
+              onChange={(e) => setSelectedOpenRouterModel(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-white/40 border border-white/60 rounded focus:outline-none focus:ring-2 focus:ring-purple-400/60"
+            >
+              {openRouterModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.name} ({model.id})
+                </option>
+              ))}
+              <option value={CUSTOM_MODEL_VALUE}>Custom OpenRouter model ID...</option>
+            </select>
+          </div>
+
+          {selectedOpenRouterModel === CUSTOM_MODEL_VALUE && (
+            <div>
+              <label className="text-xs font-medium text-gray-700">Custom Model ID</label>
+              <input
+                type="text"
+                placeholder="e.g. deepseek/deepseek-v4.1-flash-1017 or qwen/qwen4-max"
+                value={customOpenRouterModel}
+                onChange={(e) => setCustomOpenRouterModel(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white/40 border border-white/60 rounded focus:outline-none focus:ring-2 focus:ring-purple-400/60"
+              />
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-2">
           <div>
@@ -194,7 +310,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
               className="w-full px-3 py-2 text-xs bg-white/40 border border-white/60 rounded focus:outline-none focus:ring-2 focus:ring-green-400/60"
             />
           </div>
-          
+
           <div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-gray-700">Model</label>
@@ -206,7 +322,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
                 🔄
               </button>
             </div>
-            
+
             {availableOllamaModels.length > 0 ? (
               <select
                 value={selectedOllamaModel}
@@ -237,7 +353,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
         >
           {connectionStatus === 'testing' ? 'Switching...' : 'Apply Changes'}
         </button>
-        
+
         <button
           onClick={testConnection}
           disabled={connectionStatus === 'testing'}
@@ -249,7 +365,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelChange, onChatOpen
 
       {/* Help text */}
       <div className="text-xs text-gray-600 space-y-1">
-        <div>💡 <strong>Gemini:</strong> Fast, cloud-based, requires API key</div>
+        <div>💡 <strong>Gemini:</strong> Fast, cloud-based, requires Gemini API key</div>
+        <div>💡 <strong>OpenRouter:</strong> DeepSeek V4.1 Flash, Qwen 4 Max &amp; more via one API key</div>
         <div>💡 <strong>Ollama:</strong> Private, local, requires Ollama installation</div>
       </div>
     </div>

@@ -10,6 +10,7 @@ import {
 } from "../components/ui/toast"
 import QueueCommands from "../components/Queue/QueueCommands"
 import ModelSelector from "../components/ui/ModelSelector"
+import type { LLMProvider } from "../types/electron"
 
 interface QueueProps {
   setView: React.Dispatch<React.SetStateAction<"queue" | "solutions" | "debug">>
@@ -142,7 +143,7 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
       window.electronAPI.onSolutionError((error: string) => {
         showToast(
           "Processing Failed",
-          "There was an error processing your screenshots.",
+          error || "There was an error processing your screenshots.",
           "error"
         )
         setView("queue")
@@ -169,7 +170,8 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
     const unsubscribe = window.electronAPI.onScreenshotTaken(async (data) => {
       // Refetch screenshots to update the queue
       await refetch();
-      // Show loading in chat
+      // Open chat panel and show loading indicator so user sees progress
+      setIsChatOpen(true);
       setChatLoading(true);
       try {
         // Get the latest screenshot path
@@ -203,13 +205,19 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
     setIsSettingsOpen(!isSettingsOpen)
   }
 
-  const handleModelChange = (provider: "ollama" | "gemini", model: string) => {
+  const getProviderIcon = (provider: string) => {
+    if (provider === "ollama") return "🏠"
+    if (provider === "openrouter") return "🌐"
+    return "☁️"
+  }
+
+  const handleModelChange = (provider: LLMProvider, model: string) => {
     setCurrentModel({ provider, model })
     // Update chat messages to reflect the model change
-    const modelName = provider === "ollama" ? model : "Gemini 3 Pro"
+    const modelName = provider === "gemini" ? "Gemini 2.0 Flash" : model
     setChatMessages((msgs) => [...msgs, { 
       role: "gemini", 
-      text: `🔄 Switched to ${provider === "ollama" ? "🏠" : "☁️"} ${modelName}. Ready for your questions!` 
+      text: `🔄 Switched to ${getProviderIcon(provider)} ${modelName}. Ready for your questions!` 
     }])
   }
 
@@ -256,7 +264,7 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
             <div className="flex-1 overflow-y-auto mb-3 p-3 rounded-lg bg-white/10 backdrop-blur-md max-h-64 min-h-[120px] glass-content border border-white/20 shadow-lg">
               {chatMessages.length === 0 ? (
                 <div className="text-sm text-gray-600 text-center mt-8">
-                  💬 Chat with {currentModel.provider === "ollama" ? "🏠" : "☁️"} {currentModel.model}
+                  💬 Chat with {getProviderIcon(currentModel.provider)} {currentModel.model}
                   <br />
                   <span className="text-xs text-gray-500">Take a screenshot (Cmd+H) for automatic analysis</span>
                   <br />

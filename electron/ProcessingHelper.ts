@@ -19,21 +19,54 @@ export class ProcessingHelper {
   constructor(appState: AppState) {
     this.appState = appState
     
-    // Check if user wants to use Ollama
+    // Check which LLM provider the user configured via environment variables
     const useOllama = process.env.USE_OLLAMA === "true"
+    const useOpenRouter = process.env.USE_OPENROUTER === "true"
     const ollamaModel = process.env.OLLAMA_MODEL // Don't set default here, let LLMHelper auto-detect
     const ollamaUrl = process.env.OLLAMA_URL || "http://localhost:11434"
-    
+    const geminiApiKey = process.env.GEMINI_API_KEY
+    const openRouterApiKey = process.env.OPENROUTER_API_KEY
+    const openRouterModel = process.env.OPENROUTER_MODEL
+
     if (useOllama) {
       console.log("[ProcessingHelper] Initializing with Ollama")
-      this.llmHelper = new LLMHelper(undefined, true, ollamaModel, ollamaUrl)
-    } else {
-      const apiKey = process.env.GEMINI_API_KEY
-      if (!apiKey) {
-        throw new Error("GEMINI_API_KEY not found in environment variables. Set GEMINI_API_KEY or enable Ollama with USE_OLLAMA=true")
+      this.llmHelper = new LLMHelper({
+        provider: "ollama",
+        geminiApiKey,
+        ollamaModel,
+        ollamaUrl,
+        openRouterApiKey,
+        openRouterModel
+      })
+    } else if (useOpenRouter || (!geminiApiKey && openRouterApiKey)) {
+      if (!openRouterApiKey) {
+        throw new Error(
+          "OPENROUTER_API_KEY not found in environment variables. Set OPENROUTER_API_KEY, GEMINI_API_KEY, or enable Ollama with USE_OLLAMA=true"
+        )
       }
+      console.log("[ProcessingHelper] Initializing with OpenRouter")
+      this.llmHelper = new LLMHelper({
+        provider: "openrouter",
+        geminiApiKey,
+        ollamaModel,
+        ollamaUrl,
+        openRouterApiKey,
+        openRouterModel
+      })
+    } else if (geminiApiKey) {
       console.log("[ProcessingHelper] Initializing with Gemini")
-      this.llmHelper = new LLMHelper(apiKey, false)
+      this.llmHelper = new LLMHelper({
+        provider: "gemini",
+        geminiApiKey,
+        ollamaModel,
+        ollamaUrl,
+        openRouterApiKey,
+        openRouterModel
+      })
+    } else {
+      throw new Error(
+        "No LLM provider configured. Set GEMINI_API_KEY, OPENROUTER_API_KEY (with optional USE_OPENROUTER=true & OPENROUTER_MODEL), or enable Ollama with USE_OLLAMA=true"
+      )
     }
   }
 
