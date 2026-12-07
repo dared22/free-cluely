@@ -57,7 +57,7 @@ interface OpenRouterResponse {
 
 export class LLMHelper {
   private model: GenerativeModel | null = null
-  private readonly systemPrompt = `You are Wingman AI, a helpful, proactive assistant for any kind of problem or situation (not just coding). For any user input, analyze the situation, provide a clear problem statement, relevant context, and suggest several possible responses or actions the user could take next. Always explain your reasoning. Present your suggestions as a list of options or next steps.`
+  private readonly systemPrompt = `You are a concise, direct assistant. Focus strictly on giving the direct solution or answer. Do not describe the screenshot or UI, do not restate the question, do not add background context, and do not list filler options or next steps. For coding problems, always format the working code inside a properly indented fenced Markdown code block with the language tag (e.g. \`\`\`python), followed by a brief, clear explanation (2-4 short sentences or bullets) of what the code does and how it works (plus time/space complexity if relevant). For non-coding questions or multiple-choice problems, state the exact answer directly with a 1-2 sentence explanation.`
   private provider: LLMProvider = "gemini"
   private useOllama: boolean = false
   private ollamaModel: string = "llama3.2"
@@ -512,7 +512,7 @@ export class LLMHelper {
     try {
       const audioData = await fs.promises.readFile(audioPath);
       const base64Audio = audioData.toString("base64");
-      const prompt = `${this.systemPrompt}\n\nDescribe this audio clip in a short, concise answer. In addition to your main answer, suggest several possible actions or responses the user could take next based on the audio. Do not return a structured JSON object, just answer naturally as you would to a user.`;
+      const prompt = `${this.systemPrompt}\n\nGive ONLY the direct, concise answer or solution to what is asked in this audio clip. Do not describe the audio or add filler next steps. Do not return JSON.`;
 
       if (this.provider === "openrouter") {
         const format = this.getAudioFormat(undefined, audioPath);
@@ -542,7 +542,7 @@ export class LLMHelper {
 
   public async analyzeAudioFromBase64(data: string, mimeType: string) {
     try {
-      const prompt = `${this.systemPrompt}\n\nDescribe this audio clip in a short, concise answer. In addition to your main answer, suggest several possible actions or responses the user could take next based on the audio. Do not return a structured JSON object, just answer naturally as you would to a user and be concise.`;
+      const prompt = `${this.systemPrompt}\n\nGive ONLY the direct, concise answer or solution to what is asked in this audio clip. Do not describe the audio or add filler next steps. Do not return JSON.`;
 
       if (this.provider === "openrouter") {
         const format = this.getAudioFormat(mimeType);
@@ -572,7 +572,7 @@ export class LLMHelper {
 
   public async analyzeImageFile(imagePath: string) {
     try {
-      const prompt = `${this.systemPrompt}\n\nDescribe the content of this image in a short, concise answer. In addition to your main answer, suggest several possible actions or responses the user could take next based on the image. Do not return a structured JSON object, just answer naturally as you would to a user. Be concise and brief.`;
+      const prompt = `${this.systemPrompt}\n\nLook at this screenshot and give ONLY the direct solution or answer to the problem or question shown. If the solution involves code, include a brief explanation right after the code block of what the code does. Ignore unrelated UI/browser elements, do not describe the screenshot, and do not suggest extra next steps. Do not return JSON.`;
 
       if (this.provider === "openrouter") {
         const dataUrl = await this.fileToImageDataUrl(imagePath);
